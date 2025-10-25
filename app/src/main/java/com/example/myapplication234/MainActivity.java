@@ -20,14 +20,32 @@ import androidx.core.view.WindowInsetsCompat;
 import com.google.android.material.textfield.TextInputEditText;
 import com.google.android.material.textfield.TextInputLayout;
 
-public class MainActivity extends AppCompatActivity implements AdapterView.OnItemSelectedListener {
-    private AutoCompleteTextView fromSpinner;
-    private AutoCompleteTextView toSpinner;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.Map;
+
+public class MainActivity extends AppCompatActivity {
+
+    private AutoCompleteTextView categorySpinner, fromSpinner, toSpinner;
     private TextInputEditText inputValue;
     private TextView resultText;
-    private ArrayAdapter<CharSequence> adapter;
-    private String selectedFrom = "";
-    private String selectedTo = "";
+    private Button swapButton, convertButton, resetButton, undoButton;
+
+    private Map<String, String[]> categoryUnits = new HashMap<>();
+    private Map<String, Map<String, Double>> conversionRates = new HashMap<>();
+
+    // For undo functionality
+    private static class ConversionState {
+        final String inputValue;
+        final String resultValue;
+
+        ConversionState(String inputValue, String resultValue) {
+            this.inputValue = inputValue;
+            this.resultValue = resultValue;
+        }
+    }
+    private Deque<ConversionState> history = new ArrayDeque<>();
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -35,60 +53,116 @@ public class MainActivity extends AppCompatActivity implements AdapterView.OnIte
         EdgeToEdge.enable(this);
         setContentView(R.layout.activity_main);
 
-        // Initialize UI components
-        TextInputLayout fromLayout = findViewById(R.id.fromLayout);
-        TextInputLayout toLayout = findViewById(R.id.toLayout);
-        fromSpinner = fromLayout.findViewById(R.id.conversionTypeSpinner);
-        toSpinner = toLayout.findViewById(R.id.conversionTypeSpinner_2);
+        initializeViews();
+        populateCategories();
+        setupListeners();
+    }
+
+    private void initializeViews() {
+        categorySpinner = findViewById(R.id.categorySpinner);
+        fromSpinner = findViewById(R.id.conversionTypeSpinner);
+        toSpinner = findViewById(R.id.conversionTypeSpinner_2);
         inputValue = findViewById(R.id.inputValue);
         resultText = findViewById(R.id.resultText);
-        Button swapButton = findViewById(R.id.swapButton);
-        Button convertButton = findViewById(R.id.convertButton);
+        swapButton = findViewById(R.id.swapButton);
+        convertButton = findViewById(R.id.convertButton);
+        resetButton = findViewById(R.id.resetButton);
+        undoButton = findViewById(R.id.undoButton);
+        undoButton.setEnabled(false); // Initially disabled
+    }
 
-        // Create adapter for the spinners
-        adapter = ArrayAdapter.createFromResource(this,
-                R.array.conversion_types_1, android.R.layout.simple_spinner_dropdown_item);
+    private void populateCategories() {
+        // Define units for each category
+        categoryUnits.put("Length", new String[]{"cm", "m", "ft", "inch"});
+        categoryUnits.put("Weight", new String[]{"kg", "g", "lb", "oz"});
+        categoryUnits.put("Temperature", new String[]{"°C", "°F", "K"});
 
-        // Set adapters to the spinners
-        fromSpinner.setAdapter(adapter);
-        toSpinner.setAdapter(adapter);
+        // Set up category adapter
+        ArrayAdapter<String> categoryAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, categoryUnits.keySet().toArray(new String[0]));
+        categorySpinner.setAdapter(categoryAdapter);
 
-        // Set default selections
-        fromSpinner.setText(adapter.getItem(1).toString(), false); // Default to first conversion type
-        toSpinner.setText(adapter.getItem(2).toString(), false);   // Default to second conversion type
+        // Set initial category and update unit spinners
+        String initialCategory = categoryAdapter.getItem(0).toString();
+        categorySpinner.setText(initialCategory, false);
+        updateUnitSpinners(initialCategory);
 
-        // Set up item click listeners
+        // Populate conversion rates
+        populateConversionRates();
+    }
+
+    private void populateConversionRates() {
+        // Length
+        Map<String, Double> lengthConversions = new HashMap<>();
+        lengthConversions.put("cm-m", 0.01);
+        lengthConversions.put("m-cm", 100.0);
+        lengthConversions.put("cm-ft", 0.0328084);
+        lengthConversions.put("ft-cm", 30.48);
+        lengthConversions.put("cm-inch", 0.393701);
+        lengthConversions.put("inch-cm", 2.54);
+        lengthConversions.put("m-ft", 3.28084);
+        lengthConversions.put("ft-m", 0.3048);
+        lengthConversions.put("m-inch", 39.3701);
+        lengthConversions.put("inch-m", 0.0254);
+        lengthConversions.put("ft-inch", 12.0);
+        lengthConversions.put("inch-ft", 0.0833333);
+        conversionRates.put("Length", lengthConversions);
+
+        // Weight
+        Map<String, Double> weightConversions = new HashMap<>();
+        weightConversions.put("kg-g", 1000.0);
+        weightConversions.put("g-kg", 0.001);
+        weightConversions.put("kg-lb", 2.20462);
+        weightConversions.put("lb-kg", 0.453592);
+        weightConversions.put("kg-oz", 35.274);
+        weightConversions.put("oz-kg", 0.0283495);
+        weightConversions.put("g-lb", 0.00220462);
+        weightConversions.put("lb-g", 453.592);
+        weightConversions.put("g-oz", 0.035274);
+        weightConversions.put("oz-g", 28.3495);
+        weightConversions.put("lb-oz", 16.0);
+        weightConversions.put("oz-lb", 0.0625);
+        conversionRates.put("Weight", weightConversions);
+    }
+
+    private void setupListeners() {
+        categorySpinner.setOnItemClickListener((parent, view, position, id) -> {
+            String selectedCategory = parent.getItemAtPosition(position).toString();
+            updateUnitSpinners(selectedCategory);
+        });
+
         fromSpinner.setOnItemClickListener((parent, view, position, id) -> {
-            selectedFrom = parent.getItemAtPosition(position).toString();
-            if (selectedFrom.equals(selectedTo)) {
-                // If same as 'to' selection, swap them
+            if (fromSpinner.getText().toString().equals(toSpinner.getText().toString())) {
                 swapSelections();
-            } else {
-                // Update the selected unit
-                selectedFrom = fromSpinner.getText().toString();
             }
         });
 
         toSpinner.setOnItemClickListener((parent, view, position, id) -> {
-            selectedTo = parent.getItemAtPosition(position).toString();
-            if (selectedFrom.equals(selectedTo)) {
-                // If same as 'from' selection, swap them
+            if (toSpinner.getText().toString().equals(fromSpinner.getText().toString())) {
                 swapSelections();
-            } else {
-                // Update the selected unit
-                selectedTo = toSpinner.getText().toString();
             }
         });
 
-        // Set initial selections
-        selectedFrom = (String) adapter.getItem(0);
-        selectedTo = (String) adapter.getItem(1);
-
-        // Set up swap button
         swapButton.setOnClickListener(v -> swapSelections());
-
-        // Set up convert button
         convertButton.setOnClickListener(v -> convertUnits());
+
+        // Add listeners for reset and undo buttons
+        resetButton.setOnClickListener(v -> resetConversion());
+        undoButton.setOnClickListener(v -> undoConversion());
+    }
+
+    private void updateUnitSpinners(String category) {
+        String[] units = categoryUnits.get(category);
+        ArrayAdapter<String> unitAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, units);
+        fromSpinner.setAdapter(unitAdapter);
+        toSpinner.setAdapter(unitAdapter);
+
+        if (units.length > 1) {
+            fromSpinner.setText(unitAdapter.getItem(0).toString(), false);
+            toSpinner.setText(unitAdapter.getItem(1).toString(), false);
+        } else if (units.length == 1) {
+            fromSpinner.setText(unitAdapter.getItem(0).toString(), false);
+            toSpinner.setText(unitAdapter.getItem(0).toString(), false);
+        }
     }
 
     private void swapSelections() {
@@ -97,22 +171,11 @@ public class MainActivity extends AppCompatActivity implements AdapterView.OnIte
         toSpinner.setText(temp, false);
     }
 
-    @Override
-    public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
-        // This method is kept for backward compatibility
-        // The actual selection handling is now done through OnItemClickListener
-    }
-
-    @Override
-    public void onNothingSelected(AdapterView<?> parent) {
-        // Do nothing
-    }
-
     private void convertUnits() {
-        // Get input value
-        String inputStr = inputValue.getText().toString().trim();
-        Log.d("ConvertUnits", "Input string: " + inputStr);
+        String originalInput = inputValue.getText().toString();
+        String originalResult = resultText.getText().toString();
 
+        String inputStr = originalInput.trim();
         if (TextUtils.isEmpty(inputStr)) {
             Toast.makeText(this, "Please enter a value to convert", Toast.LENGTH_SHORT).show();
             return;
@@ -120,99 +183,102 @@ public class MainActivity extends AppCompatActivity implements AdapterView.OnIte
 
         try {
             double input = Double.parseDouble(inputStr);
-            double result = 0;
-            String fromUnit = fromSpinner.getText().toString().trim();
-            String toUnit = toSpinner.getText().toString().trim();
+            String fromUnit = fromSpinner.getText().toString();
+            String toUnit = toSpinner.getText().toString();
+            String category = categorySpinner.getText().toString();
 
-            Log.d("ConvertUnits", "Converting " + input + " from " + fromUnit + " to " + toUnit);
+            // Push the state before conversion
+            history.push(new ConversionState(originalInput, originalResult));
+            undoButton.setEnabled(true);
 
-            // Length conversions
-            if (fromUnit.equals("cm") && toUnit.equals("inch")) {
-                result = input / 2.54;
-            } else if (fromUnit.equals("m") && toUnit.equals("ft")) {
-                result = input * 3.28084;
-            }
-            // Weight conversions
-            else if (fromUnit.equals("kg") && toUnit.equals("lb")) {
-                result = input * 2.20462;
-            } else if (fromUnit.equals("g") && toUnit.equals("oz")) {
-                result = input * 0.035274;
-            }
-            // Temperature conversions
-            else if (fromUnit.equals("°C") && toUnit.equals("°F")) {
-                result = (input * 9/5) + 32;
-            } else if (fromUnit.equals("°C") && toUnit.equals("K")) {
-                result = input + 273.15;
-            }
-            // Area conversions
-            else if (fromUnit.equals("m²") && toUnit.equals("ft²")) {
-                result = input * 10.764;
-            }
-            // Volume conversions
-            else if (fromUnit.equals("L") && toUnit.equals("gal")) {
-                result = input * 0.264172;
-            }
-            // Time conversions
-            else if (fromUnit.equals("hr") && toUnit.equals("min")) {
-                result = input * 60;
-            }
-            // Add reverse conversions
-            else if (fromUnit.equals("inch") && toUnit.equals("cm")) {
-                result = input * 2.54;
-            } else if (fromUnit.equals("ft") && toUnit.equals("m")) {
-                result = input / 3.28084;
-            } else if (fromUnit.equals("lb") && toUnit.equals("kg")) {
-                result = input / 2.20462;
-            } else if (fromUnit.equals("oz") && toUnit.equals("g")) {
-                result = input / 0.035274;
-            } else if (fromUnit.equals("°F") && toUnit.equals("°C")) {
-                result = (input - 32) * 5/9;
-            } else if (fromUnit.equals("K") && toUnit.equals("°C")) {
-                result = input - 273.15;
-            } else if (fromUnit.equals("ft²") && toUnit.equals("m²")) {
-                result = input / 10.764;
-            } else if (fromUnit.equals("gal") && toUnit.equals("L")) {
-                result = input / 0.264172;
-            } else if (fromUnit.equals("min") && toUnit.equals("hr")) {
-                result = input / 60;
-            } else if (fromUnit.equals("min") && toUnit.equals("sec")) {
-                result = input * 60;
-            } else if (fromUnit.equals("sec") && toUnit.equals("min")) {
-                result = input / 60;
-            } else if (fromUnit.equals("ml") && toUnit.equals("fl oz")) {
-                result = input * 0.033814;
-            } else if (fromUnit.equals("fl oz") && toUnit.equals("ml")) {
-                result = input / 0.033814;
-            } else if (fromUnit.equals("in²") && toUnit.equals("m²")) {
-                result = input * 0.00064516;
-            } else if (fromUnit.equals("yd²") && toUnit.equals("m²")) {
-                result = input * 0.836127;
-            } else if (fromUnit.equals("m²") && toUnit.equals("in²")) {
-                result = input / 0.00064516;
-            } else if (fromUnit.equals("m²") && toUnit.equals("yd²")) {
-                result = input / 0.836127;
-            } else if (fromUnit.equals(toUnit)) {
-                result = input; // Same unit, no conversion needed
-            } else {
-                Toast.makeText(this, "Conversion not supported yet", Toast.LENGTH_SHORT).show();
+            if (fromUnit.equals(toUnit)) {
+                resultText.setText(inputStr);
                 return;
             }
 
-            // Format the result to show only necessary decimal places
-            String resultStr;
-            if (result == (long) result) {
-                resultStr = String.format("%d", (long) result);
+            double result = 0;
+            boolean conversionSupported = true;
+            if (category.equals("Temperature")) {
+                result = convertTemperature(input, fromUnit, toUnit);
             } else {
-                resultStr = String.format("%.2f", result);
+                Map<String, Double> rates = conversionRates.get(category);
+                String conversionKey = fromUnit + "-" + toUnit;
+                if (rates != null && rates.containsKey(conversionKey)) {
+                    result = input * rates.get(conversionKey);
+                } else {
+                    // Try reverse conversion
+                    String reverseKey = toUnit + "-" + fromUnit;
+                    if (rates != null && rates.containsKey(reverseKey)) {
+                        result = input / rates.get(reverseKey);
+                    } else {
+                        Toast.makeText(this, "Conversion not supported", Toast.LENGTH_SHORT).show();
+                        conversionSupported = false;
+                    }
+                }
             }
 
-            Log.d("ConvertUnits", "Conversion result: " + resultStr);
-            resultText.setText(resultStr);
+            if (conversionSupported) {
+                // Format and display the result
+                String resultString = String.format("%.2f", result);
+                resultText.setText(resultString);
+            } else {
+                // If conversion was not supported, pop the state we just added
+                if (!history.isEmpty()) {
+                    history.pop();
+                }
+                if (history.isEmpty()) {
+                    undoButton.setEnabled(false);
+                }
+            }
 
         } catch (NumberFormatException e) {
             Toast.makeText(this, "Please enter a valid number", Toast.LENGTH_SHORT).show();
-        } catch (Exception e) {
-            Toast.makeText(this, "An error occurred during conversion", Toast.LENGTH_SHORT).show();
+            // If conversion failed, pop the state we just added
+            if (!history.isEmpty()) {
+                history.pop();
+            }
+            if (history.isEmpty()) {
+                undoButton.setEnabled(false);
+            }
+        }
+    }
+
+    private double convertTemperature(double value, String fromUnit, String toUnit) {
+        if (fromUnit.equals("°C")) {
+            if (toUnit.equals("°F")) return (value * 9.0/5.0) + 32;
+            if (toUnit.equals("K")) return value + 273.15;
+        } else if (fromUnit.equals("°F")) {
+            if (toUnit.equals("°C")) return (value - 32) * 5.0/9.0;
+            if (toUnit.equals("K")) return (value - 32) * 5.0/9.0 + 273.15;
+        } else if (fromUnit.equals("K")) {
+            if (toUnit.equals("°C")) return value - 273.15;
+            if (toUnit.equals("°F")) return (value - 273.15) * 9.0/5.0 + 32;
+        }
+        return value; // Should not happen if units are different
+    }
+
+    private void resetConversion() {
+        inputValue.setText("");
+        resultText.setText("-");
+        // Reset spinners to initial state
+        ArrayAdapter<String> categoryAdapter = (ArrayAdapter<String>) categorySpinner.getAdapter();
+        if (categoryAdapter != null && categoryAdapter.getCount() > 0) {
+            String initialCategory = categoryAdapter.getItem(0).toString();
+            categorySpinner.setText(initialCategory, false);
+            updateUnitSpinners(initialCategory);
+        }
+        history.clear();
+        undoButton.setEnabled(false);
+    }
+
+    private void undoConversion() {
+        if (!history.isEmpty()) {
+            ConversionState lastState = history.pop();
+            inputValue.setText(lastState.inputValue);
+            resultText.setText(lastState.resultValue);
+        }
+        if (history.isEmpty()) {
+            undoButton.setEnabled(false);
         }
     }
 }

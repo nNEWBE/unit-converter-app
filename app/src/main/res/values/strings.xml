@@ -1,69 +1,6 @@
 <resources>
     <string name="app_name">Unit Converter</string>
 
-    <!-- Conversion types for the Spinner -->
-    <string-array name="conversion_types_1">
-        <!-- Length -->
-        <item>cm</item>
-        <item>m</item>
-        <item>inch</item>
-        <item>ft</item>
-        <!-- Weight -->
-        <item>kg</item>
-        <item>g</item>
-        <item>lb</item>
-        <item>oz</item>
-        <!-- Temperature -->
-        <item>°C</item>
-        <item>°F</item>
-        <item>K</item>
-        <!-- Area -->
-        <item>m²</item>
-        <item>ft²</item>
-        <item>in²</item>
-        <item>yd²</item>
-        <!-- Volume -->
-        <item>L</item>
-        <item>ml</item>
-        <item>gal</item>
-        <item>fl oz</item>
-        <!-- Time -->
-        <item>hr</item>
-        <item>min</item>
-        <item>sec</item>
-    </string-array>
-
-    <string-array name="conversion_types_2">
-        <!-- Length -->
-        <item>cm</item>
-        <item>m</item>
-        <item>inch</item>
-        <item>ft</item>
-        <!-- Weight -->
-        <item>kg</item>
-        <item>g</item>
-        <item>lb</item>
-        <item>oz</item>
-        <!-- Temperature -->
-        <item>°C</item>
-        <item>°F</item>
-        <item>K</item>
-        <!-- Area -->
-        <item>m²</item>
-        <item>ft²</item>
-        <item>in²</item>
-        <item>yd²</item>
-        <!-- Volume -->
-        <item>L</item>
-        <item>ml</item>
-        <item>gal</item>
-        <item>fl oz</item>
-        <!-- Time -->
-        <item>hr</item>
-        <item>min</item>
-        <item>sec</item>
-    </string-array>
-
     <!-- Categories for reference (not used in spinners) -->
     <string-array name="categories">
         <item>Length</item>
