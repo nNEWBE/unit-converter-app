@@ -31,11 +31,9 @@ public class MainActivity extends AppCompatActivity {
     private TextInputEditText inputValue;
     private TextView resultText;
     private Button swapButton, convertButton, resetButton, undoButton;
-
     private Map<String, String[]> categoryUnits = new HashMap<>();
     private Map<String, Map<String, Double>> conversionRates = new HashMap<>();
 
-    // For undo functionality
     private static class ConversionState {
         final String inputValue;
         final String resultValue;
@@ -68,30 +66,25 @@ public class MainActivity extends AppCompatActivity {
         convertButton = findViewById(R.id.convertButton);
         resetButton = findViewById(R.id.resetButton);
         undoButton = findViewById(R.id.undoButton);
-        undoButton.setEnabled(false); // Initially disabled
+        undoButton.setEnabled(false);
     }
 
     private void populateCategories() {
-        // Define units for each category
         categoryUnits.put("Length", new String[]{"cm", "m", "ft", "inch"});
         categoryUnits.put("Weight", new String[]{"kg", "g", "lb", "oz"});
         categoryUnits.put("Temperature", new String[]{"°C", "°F", "K"});
 
-        // Set up category adapter
         ArrayAdapter<String> categoryAdapter = new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, categoryUnits.keySet().toArray(new String[0]));
         categorySpinner.setAdapter(categoryAdapter);
 
-        // Set initial category and update unit spinners
         String initialCategory = categoryAdapter.getItem(0).toString();
         categorySpinner.setText(initialCategory, false);
         updateUnitSpinners(initialCategory);
 
-        // Populate conversion rates
         populateConversionRates();
     }
 
     private void populateConversionRates() {
-        // Length
         Map<String, Double> lengthConversions = new HashMap<>();
         lengthConversions.put("cm-m", 0.01);
         lengthConversions.put("m-cm", 100.0);
@@ -107,7 +100,6 @@ public class MainActivity extends AppCompatActivity {
         lengthConversions.put("inch-ft", 0.0833333);
         conversionRates.put("Length", lengthConversions);
 
-        // Weight
         Map<String, Double> weightConversions = new HashMap<>();
         weightConversions.put("kg-g", 1000.0);
         weightConversions.put("g-kg", 0.001);
@@ -145,7 +137,6 @@ public class MainActivity extends AppCompatActivity {
         swapButton.setOnClickListener(v -> swapSelections());
         convertButton.setOnClickListener(v -> convertUnits());
 
-        // Add listeners for reset and undo buttons
         resetButton.setOnClickListener(v -> resetConversion());
         undoButton.setOnClickListener(v -> undoConversion());
     }
@@ -187,7 +178,6 @@ public class MainActivity extends AppCompatActivity {
             String toUnit = toSpinner.getText().toString();
             String category = categorySpinner.getText().toString();
 
-            // Push the state before conversion
             history.push(new ConversionState(originalInput, originalResult));
             undoButton.setEnabled(true);
 
@@ -206,7 +196,6 @@ public class MainActivity extends AppCompatActivity {
                 if (rates != null && rates.containsKey(conversionKey)) {
                     result = input * rates.get(conversionKey);
                 } else {
-                    // Try reverse conversion
                     String reverseKey = toUnit + "-" + fromUnit;
                     if (rates != null && rates.containsKey(reverseKey)) {
                         result = input / rates.get(reverseKey);
@@ -218,11 +207,9 @@ public class MainActivity extends AppCompatActivity {
             }
 
             if (conversionSupported) {
-                // Format and display the result
                 String resultString = String.format("%.2f", result);
                 resultText.setText(resultString);
             } else {
-                // If conversion was not supported, pop the state we just added
                 if (!history.isEmpty()) {
                     history.pop();
                 }
@@ -233,7 +220,6 @@ public class MainActivity extends AppCompatActivity {
 
         } catch (NumberFormatException e) {
             Toast.makeText(this, "Please enter a valid number", Toast.LENGTH_SHORT).show();
-            // If conversion failed, pop the state we just added
             if (!history.isEmpty()) {
                 history.pop();
             }
@@ -254,13 +240,12 @@ public class MainActivity extends AppCompatActivity {
             if (toUnit.equals("°C")) return value - 273.15;
             if (toUnit.equals("°F")) return (value - 273.15) * 9.0/5.0 + 32;
         }
-        return value; // Should not happen if units are different
+        return value;
     }
 
     private void resetConversion() {
         inputValue.setText("");
         resultText.setText("-");
-        // Reset spinners to initial state
         ArrayAdapter<String> categoryAdapter = (ArrayAdapter<String>) categorySpinner.getAdapter();
         if (categoryAdapter != null && categoryAdapter.getCount() > 0) {
             String initialCategory = categoryAdapter.getItem(0).toString();
